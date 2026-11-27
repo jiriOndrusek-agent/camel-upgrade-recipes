@@ -86,4 +86,95 @@ public class RenameHeadersTest implements RewriteTest {
             )
         );
     }
+
+    @Test
+    void readsAndSettersRenamedByDefault() {
+        // onlySetters is not set: existing users keep renaming reads too
+        //language=java
+        rewriteRun(
+            spec -> spec.recipe(new RenameHeaders("Old", "New")),
+            java(
+                """
+                import org.apache.camel.Exchange;
+                import org.apache.camel.builder.RouteBuilder;
+
+                class Test extends RouteBuilder {
+                    public void configure() {
+                        from("direct:start")
+                            .filter(header("Old").isEqualTo("x"))
+                            .log("${header.Old}");
+                    }
+
+                    void process(Exchange exchange) {
+                        String v = exchange.getIn().getHeader("Old", String.class);
+                        exchange.getIn().setHeader("Old", v);
+                    }
+                }
+                """,
+                """
+                import org.apache.camel.Exchange;
+                import org.apache.camel.builder.RouteBuilder;
+
+                class Test extends RouteBuilder {
+                    public void configure() {
+                        from("direct:start")
+                            .filter(header("New").isEqualTo("x"))
+                            .log("${header.New}");
+                    }
+
+                    void process(Exchange exchange) {
+                        String v = exchange.getIn().getHeader("New", String.class);
+                        exchange.getIn().setHeader("New", v);
+                    }
+                }
+                """
+            )
+        );
+    }
+
+    @Test
+    void onlySettersLeavesReads() {
+        RenameHeaders recipe = new RenameHeaders("Old", "New");
+        recipe.setOnlySetters(true);
+        //language=java
+        rewriteRun(
+            spec -> spec.recipe(recipe),
+            java(
+                """
+                import org.apache.camel.Exchange;
+                import org.apache.camel.builder.RouteBuilder;
+
+                class Test extends RouteBuilder {
+                    public void configure() {
+                        from("direct:start")
+                            .filter(header("Old").isEqualTo("x"))
+                            .log("${header.Old}");
+                    }
+
+                    void process(Exchange exchange) {
+                        String v = exchange.getIn().getHeader("Old", String.class);
+                        exchange.getIn().setHeader("Old", v);
+                    }
+                }
+                """,
+                """
+                import org.apache.camel.Exchange;
+                import org.apache.camel.builder.RouteBuilder;
+
+                class Test extends RouteBuilder {
+                    public void configure() {
+                        from("direct:start")
+                            .filter(header("Old").isEqualTo("x"))
+                            .log("${header.Old}");
+                    }
+
+                    void process(Exchange exchange) {
+                        String v = exchange.getIn().getHeader("Old", String.class);
+                        exchange.getIn().setHeader("New", v);
+                    }
+                }
+                """
+            )
+        );
+    }
 }
