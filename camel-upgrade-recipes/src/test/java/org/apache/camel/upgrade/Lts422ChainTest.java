@@ -39,19 +39,31 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * Guards the 4.22 LTS chain ({@code 4.22LTS.yaml}): every 4.22.x patch recipe is reachable from
  * {@code Camel422LTSMigrationRecipe}, as are the older-line patch recipes the 4.22.x chains reference, and no 4.23
- * recipe is, because the LTS line does not have the 4.23 changes.
+ * recipe is, because the LTS line does not have the 4.23 changes. The 4.22.x patch recipes are also reachable from the
+ * latest {@code CamelMigrationRecipe}.
  */
 public class Lts422ChainTest {
 
     private static final Path REWRITE_PATH = Paths.get("src/main/resources/META-INF/rewrite");
     private static final String PREFIX = "org.apache.camel.upgrade.";
     private static final String LTS_RECIPE = PREFIX + "Camel422LTSMigrationRecipe";
+    private static final String LATEST_RECIPE = PREFIX + "CamelMigrationRecipe";
     private static final Pattern NAME = Pattern.compile("^name:\\s*(\\S+)\\s*$");
     private static final Pattern LIST_ITEM = Pattern.compile("^\\s*-\\s*(org\\.apache\\.camel\\.upgrade\\.[\\w.]+):?\\s*$");
     private static final Pattern PATCH_FILE = Pattern.compile("4\\.22\\.(\\d+)\\.yaml");
 
     /** Recipes referenced by the 4.22.x patch chains that live in an older patch namespace. */
-    private static final List<String> INHERITED = List.of(PREFIX + "camel418_6.upgradeOpenstackSwiftHeaders");
+    private static final List<String> INHERITED = List.of(
+            PREFIX + "camel418_3.upgradeCxfHeaders",
+            PREFIX + "camel418_6.upgradeOpenstackSwiftHeaders",
+            PREFIX + "camel418_6.upgradePubNubOverrideChannel",
+            PREFIX + "camel418_6.migratePqcParameterSpecs",
+            PREFIX + "camel418_6.flagJaxbPartClassHeaders",
+            PREFIX + "camel418_6.flagSmppCredentialHeaders",
+            PREFIX + "camel418_6.flagRedisAggregationRepository",
+            PREFIX + "camel418_6.flagNettyPayloadHelperWithoutEndpoint",
+            PREFIX + "camel418_6.flagDynamicEndpointOptionValues",
+            PREFIX + "camel418_6.flagWhatsAppWebhookWithoutSecret");
 
     @Test
     void ltsChainHasEveryPatchRecipeAndNo423Recipe() throws IOException {
@@ -77,24 +89,31 @@ public class Lts422ChainTest {
             }
         }
 
-        Set<String> reachable = new LinkedHashSet<>();
-        Deque<String> todo = new ArrayDeque<>(List.of(LTS_RECIPE));
-        while (!todo.isEmpty()) {
-            String recipe = todo.pop();
-            if (reachable.add(recipe)) {
-                todo.addAll(recipeLists.getOrDefault(recipe, List.of()));
-            }
-        }
+        Set<String> reachable = reachable(recipeLists, LTS_RECIPE);
+        Set<String> reachableFromLatest = reachable(recipeLists, LATEST_RECIPE);
 
         assertTrue(recipeLists.containsKey(LTS_RECIPE), LTS_RECIPE + " not found");
         assertTrue(!patchRecipes.isEmpty(), "no 4.22.x patch recipe found");
         for (String recipe : patchRecipes) {
             assertTrue(recipeLists.get(LTS_RECIPE).contains(recipe), recipe + " is not chained in 4.22LTS.yaml");
+            assertTrue(reachableFromLatest.contains(recipe), recipe + " is not reachable from " + LATEST_RECIPE);
         }
         for (String recipe : INHERITED) {
             assertTrue(reachable.contains(recipe), recipe + " is not reachable from " + LTS_RECIPE);
         }
         List<String> camel423 = reachable.stream().filter(r -> r.startsWith(PREFIX + "camel423")).toList();
         assertTrue(camel423.isEmpty(), "4.23 recipes reachable from " + LTS_RECIPE + ": " + camel423);
+    }
+
+    private static Set<String> reachable(Map<String, List<String>> recipeLists, String root) {
+        Set<String> reachable = new LinkedHashSet<>();
+        Deque<String> todo = new ArrayDeque<>(List.of(root));
+        while (!todo.isEmpty()) {
+            String recipe = todo.pop();
+            if (reachable.add(recipe)) {
+                todo.addAll(recipeLists.getOrDefault(recipe, List.of()));
+            }
+        }
+        return reachable;
     }
 }
